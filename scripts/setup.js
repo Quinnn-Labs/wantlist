@@ -3,43 +3,41 @@
 //
 //   npm run setup
 //
-// Needs, in .env.local:
-//   VITE_INTERLUDE_PROJECT_ID   the project
-//   INTERLUDE_API_KEY           a project API key (creates tables)
-//   INTERLUDE_OWNER_EMAIL       your Interlude account (sets access rules)
-// It asks for your Interlude password; it is never stored.
+// It signs in as you, the project's owner, so it needs no API key. It asks
+// for your Interlude email and password; neither is stored. The project comes
+// from .env.production.
 
 import { createInterface } from 'node:readline'
 import { createClient } from 'interlude-sdk'
 import { tables } from './schema.js'
 
 const projectId = process.env.VITE_INTERLUDE_PROJECT_ID
-const apiKey = process.env.INTERLUDE_API_KEY
-const email = process.env.INTERLUDE_OWNER_EMAIL
 const baseUrl = process.env.VITE_INTERLUDE_BASE_URL || undefined
 
-if (!projectId || !apiKey || !email) {
-  console.error('Set VITE_INTERLUDE_PROJECT_ID, INTERLUDE_API_KEY and INTERLUDE_OWNER_EMAIL in .env.local.')
+if (!projectId) {
+  console.error('VITE_INTERLUDE_PROJECT_ID is missing from .env.production.')
   process.exit(1)
 }
 
-const server = createClient({ projectId, apiKey, baseUrl })
-for (const [name, { columns }] of Object.entries(tables)) {
-  const { added } = await server.table(name).create(columns)
-  console.log(added.length ? `${name}: added ${added.join(', ')}` : `${name}: up to date`)
-}
+const email = process.env.INTERLUDE_OWNER_EMAIL || await ask('Interlude email: ')
+const password = process.env.INTERLUDE_OWNER_PASSWORD || await ask('Interlude password: ', { hidden: true })
 
 const owner = createClient({ projectId, baseUrl })
-await owner.account.signIn({ email, password: process.env.INTERLUDE_OWNER_PASSWORD || await askSecret(`Interlude password for ${email}: `) })
-for (const [name, { access }] of Object.entries(tables)) {
+await owner.account.signIn({ email, password })
+for (const [name, { columns, access }] of Object.entries(tables)) {
+  const { added } = await owner.table(name).create(columns)
   await owner.table(name).setAccess(access)
-  console.log(`${name}: access set`)
+  console.log(added.length ? `${name}: added ${added.join(', ')}; access set` : `${name}: up to date; access set`)
 }
 await owner.account.signOut()
 
-function askSecret(prompt) {
+function ask(prompt, { hidden = false } = {}) {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true })
-  // Echo nothing after the prompt.
-  rl._writeToOutput = (text) => { if (text.startsWith(prompt)) rl.output.write(prompt) }
-  return new Promise((resolve) => rl.question(prompt, (answer) => { rl.close(); process.stdout.write('\n'); resolve(answer) }))
+  // For the password, echo the prompt and nothing typed after it.
+  if (hidden) rl._writeToOutput = (text) => { if (text.startsWith(prompt)) rl.output.write(prompt) }
+  return new Promise((resolve) => rl.question(prompt, (answer) => {
+    rl.close()
+    if (hidden) process.stdout.write('\n')
+    resolve(answer.trim())
+  }))
 }

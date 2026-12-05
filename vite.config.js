@@ -6,9 +6,13 @@ import { DEFAULT_BASE_URL } from 'interlude-sdk'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   const api = env.VITE_INTERLUDE_BASE_URL || DEFAULT_BASE_URL
+  // Cloudflare injects its Web Analytics beacon on this zone; it loads a
+  // script from static.cloudflareinsights.com and reports to
+  // cloudflareinsights.com.
   const csp = [
     "default-src 'self'",
-    `connect-src 'self' ${api}`,
+    "script-src 'self' https://static.cloudflareinsights.com",
+    `connect-src 'self' ${api} https://cloudflareinsights.com`,
     "img-src 'self' data:",
     "base-uri 'none'",
     "form-action 'self'",

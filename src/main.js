@@ -25,7 +25,7 @@ async function render() {
   try {
     view = await page()
   } catch (err) {
-    view = { title: 'Something went wrong', node: h('main', null, h('h1', null, 'Something went wrong.'), h('p', null, say(err))) }
+    view = { title: 'Something went wrong', node: h('main', null, h('h1', null, 'This page didn’t load.'), h('p', null, say(err))) }
   }
   // A newer navigation started while this one was loading, or the page redirected.
   if (run !== renderCount || !view) return

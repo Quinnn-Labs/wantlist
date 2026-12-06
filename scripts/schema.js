@@ -29,17 +29,33 @@ export const tables = {
     access: { ownerColumn: 'owner_id', select: 'public', insert: 'owner', update: 'owner', delete: 'owner' },
   },
 
-  // "I'll get this." owner_id is the person claiming, not the list's owner,
-  // so only they can take a claim back. item_id is unique: an item is claimed
-  // once, and the second person to try gets an error rather than a duplicate.
-  // Claims are publicly readable so visitors can see what is taken; the app
-  // hides them from the list's owner, but does not (cannot) stop them looking.
-  claims: {
+  // "I'll get this." owner_id is the person pledging, so only they can make
+  // a pledge or take it back. list_owner is the list's owner, the table's
+  // manager column: they may clear pledges on their own list too, which is
+  // how a list recovers from someone pledging everything.
+  //
+  // There is no unique constraint on item_id. The pledger writes list_owner,
+  // so a unique slot could be taken by a pledge naming the wrong list owner:
+  // one the real owner can neither see nor clear. Instead the app reads only
+  // pledges whose list_owner is the list's real owner, oldest first, and the
+  // first pledge for an item wins. A pledge with the wrong list_owner is
+  // simply never read.
+  //
+  // Pledges are publicly readable, so visitors can see what is taken. The
+  // app hides them from the list's owner, but cannot stop them looking.
+  pledges: {
     columns: {
       owner_id: required('uuid'),
-      item_id: required('uuid', { unique: true }),
+      item_id: required('uuid'),
       list_owner: required('uuid'),
     },
-    access: { ownerColumn: 'owner_id', select: 'public', insert: 'owner', update: 'none', delete: 'owner' },
+    access: {
+      ownerColumn: 'owner_id',
+      managerColumn: 'list_owner',
+      select: 'public',
+      insert: 'owner',
+      update: 'none',
+      delete: 'owner_or_manager',
+    },
   },
 }

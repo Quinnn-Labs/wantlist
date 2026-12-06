@@ -13,13 +13,21 @@ only through `interlude-sdk`.
 |---|---|---|---|
 | `lists` | one per user: address (`/ada`), title, a line for friends | reads | writes their own |
 | `items` | title, link, price, note | reads | writes their own |
-| `claims` | "I'll get this": who claimed which item | reads | adds and removes their own |
+| `pledges` | "I'll get this": who pledged which item, on whose list | reads | adds and removes their own; the list's owner can clear any on their list |
 
 The rules are in [scripts/schema.js](scripts/schema.js) and are enforced by
-the database, not by this code. `claims.item_id` is unique, so an item can only
-be claimed once. Whoever tries second gets "Someone got there first."
+the database, not by this code. A pledge belongs to the person pledging
+(`owner_id`), and names the list's owner in `list_owner`, the table's
+*manager column*: Interlude lets that user read and delete the row too, but
+never write one. That is how the list's owner can reset claims when someone
+has called dibs on everything.
 
-The list's owner is never shown claims, so the surprise survives. Claims are
+The first pledge on an item wins. The app reads only pledges whose
+`list_owner` is the list's real owner, oldest first, so a pledge naming
+someone else is simply ignored. If two people pledge at once, the later one
+sees "Someone got there first" and its pledge is removed.
+
+The list's owner is never shown pledges, so the surprise survives. Pledges are
 still publicly readable (visitors need them to see what's taken), so a
 determined owner could look them up. They hold a user ID, never a name.
 
@@ -54,9 +62,6 @@ Connected to this repository with Workers Builds: every push to `main` runs
 
 ## Known limits
 
-- **Claims can't be cleared by the list's owner.** Interlude's access rules
-  give each row one owner, and a claim's owner is the person who claimed. A
-  signed-in stranger could claim every item, and the owner could not undo it.
 - **No photos.** Interlude storage still needs a secret API key, so a site
   without a server can't upload. Items link to the shop instead.
 - **Shared links have no preview card.** The page is built in the browser, so

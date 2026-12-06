@@ -42,6 +42,11 @@ const messages = {
   email_already_exists: 'There is already an account with that email. Sign in instead.',
   password_too_short: 'Use at least 8 characters for your password.',
   rate_limited: 'Too many tries from here. Give it a while and try again.',
+  storage_user_full: 'You’ve used all your photo space. Remove a photo from another item first.',
+  storage_file_too_large_for_project: 'That photo is too large. Try a smaller one.',
+  storage_content_type_not_allowed: 'Use a JPEG, PNG, WebP or GIF photo.',
+  upload_failed: 'The photo didn’t upload. Try again.',
+  storage_end_user_uploads_off: 'Photos aren’t switched on yet. Save the item without one for now.',
 }
 
 // A sentence for a person, never a status code.

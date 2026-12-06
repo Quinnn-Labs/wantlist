@@ -25,6 +25,8 @@ export const tables = {
       link: 'text',
       price: 'text',
       note: 'text',
+      // A photo: the ID of a public file in the project's storage.
+      photo: 'uuid',
     },
     access: { ownerColumn: 'owner_id', select: 'public', insert: 'owner', update: 'owner', delete: 'owner' },
   },
@@ -58,4 +60,14 @@ export const tables = {
       delete: 'owner_or_manager',
     },
   },
+}
+
+// What a list's owner may upload: photos of the things on their list. Public
+// files, so friends see them without signing in. Each user's photos come out
+// of the project's own storage, so they are capped per user.
+export const storage = {
+  endUserUploads: true,
+  maxFileBytes: 5 * 1024 * 1024,
+  maxUserBytes: 50 * 1024 * 1024,
+  contentTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
 }

@@ -12,7 +12,7 @@ only through `interlude-sdk`.
 | Table | Holds | Anyone | Signed-in user |
 |---|---|---|---|
 | `lists` | one per user: address (`/ada`), title, a line for friends | reads | writes their own |
-| `items` | title, link, price, note | reads | writes their own |
+| `items` | title, link, price, note, photo | reads | writes their own |
 | `pledges` | "I'll get this": who pledged which item, on whose list | reads | adds and removes their own; the list's owner can clear any on their list |
 
 The rules are in [scripts/schema.js](scripts/schema.js) and are enforced by
@@ -30,6 +30,20 @@ sees "Someone got there first" and its pledge is removed.
 The list's owner is never shown pledges, so the surprise survives. Pledges are
 still publicly readable (visitors need them to see what's taken), so a
 determined owner could look them up. They hold a user ID, never a name.
+
+## Photos
+
+An item can have a photo. The browser shrinks it (at most 1600 px, as WebP)
+and uploads it straight to Interlude storage as the signed-in user, marked
+public, and the item keeps only the file's ID in `photo`. Visitors see it
+through the file's permanent public link, with no sign-in.
+
+Uploads from users are off in an Interlude project until the owner allows
+them. `npm run setup` does, with the limits in
+[scripts/schema.js](scripts/schema.js): JPEG, PNG, WebP or GIF, 5 MB per
+file and 50 MB per user. Interlude enforces them; a user's files can only
+be deleted by that user. Replacing or removing a photo, or removing its item,
+deletes the old file.
 
 ## Run it
 
@@ -58,11 +72,12 @@ Connected to this repository with Workers Builds: every push to `main` runs
 - `wrangler.jsonc` serves `dist/` and answers unknown paths with
   `index.html`, so the app routes `/ada` itself.
 - The build writes `dist/_headers` with a Content-Security-Policy that allows
-  only Interlude's address, taken from the SDK.
+  only Interlude's address and its storage origin, both taken from the SDK.
 
 ## Known limits
 
-- **No photos.** Interlude storage still needs a secret API key, so a site
-  without a server can't upload. Items link to the shop instead.
+- **A deleted account's photos stay.** Interlude keeps an end user's files
+  as the project's when the user is deleted, and their public links keep
+  working until the project owner deletes the files.
 - **Shared links have no preview card.** The page is built in the browser, so
   link previews show the site's generic description.

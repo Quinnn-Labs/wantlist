@@ -2,7 +2,7 @@ import '@fontsource-variable/fraunces/full.css'
 import '@fontsource-variable/fraunces/full-italic.css'
 import '@fontsource-variable/bricolage-grotesque/standard.css'
 import './style.css'
-import { interlude, lists, items, pledges } from './interlude.js'
+import { interlude, lists, items, pledges, photos } from './interlude.js'
 import { h, icon, safeUrl, normalizeLink, hostOf, say, busy, flash } from './dom.js'
 
 const app = document.getElementById('app')
@@ -100,6 +100,7 @@ function tag(item, index, { state, actions } = {}) {
       h('div', { class: 'tag-top' },
         h('span', { class: 'no' }, `No. ${String(index + 1).padStart(2, '0')}`),
         item.price && h('span', { class: 'price' }, item.price)),
+      item.photo && h('img', { class: 'tag-photo', src: photos.url(item.photo), alt: '', loading: 'lazy', decoding: 'async' }),
       link
         ? h('a', { class: 'tag-title', href: link, target: '_blank', rel: 'noopener noreferrer' }, item.title, icon('arrow'))
         : h('h3', { class: 'tag-title' }, item.title),
@@ -372,6 +373,7 @@ async function editor() {
 // One form for adding and editing an item.
 function itemForm({ heading, submitLabel, item, save, cancel }) {
   const error = h('p', { class: 'error', role: 'alert' })
+  const photo = photoField(item?.photo)
   const form = h('form', { class: `card item-form${heading ? '' : ' inline'}`, onSubmit: submit },
     heading && h('h2', { class: 'card-title' }, heading),
     field('What is it?', h('input', { name: 'title', required: true, maxlength: '140', placeholder: 'A good umbrella', value: item?.title ?? '' })),
@@ -379,6 +381,7 @@ function itemForm({ heading, submitLabel, item, save, cancel }) {
     h('div', { class: 'pair' },
       field('Price', h('input', { name: 'price', maxlength: '24', placeholder: '$20', value: item?.price ?? '' })),
       field('Note', h('input', { name: 'note', maxlength: '280', placeholder: 'Size, colour…', value: item?.note ?? '' }))),
+    photo.node,
     error,
     h('div', { class: 'row' },
       h('button', { class: 'btn' }, submitLabel),
@@ -399,14 +402,72 @@ function itemForm({ heading, submitLabel, item, save, cancel }) {
       price: form.price.value.trim() || null,
       note: form.note.value.trim() || null,
     }
+    let uploaded = null
     try {
-      await busy(form, () => save(row))
-      await render()
+      await busy(form, async () => {
+        // The photo goes first, so the item is saved pointing at a file
+        // that exists.
+        if (photo.file()) uploaded = row.photo = await photos.upload(photo.file())
+        else if (photo.removed()) row.photo = null
+        await save(row)
+      })
     } catch (err) {
+      if (uploaded) photos.remove(uploaded).catch(() => {})
       error.textContent = say(err)
+      return
     }
+    // The old photo is no longer on any item.
+    if (item?.photo && row.photo !== undefined && row.photo !== item.photo) {
+      photos.remove(item.photo).catch(() => {})
+    }
+    await render()
   }
   return form
+}
+
+// Choosing a photo for an item: a preview, a button to pick or change it,
+// and a way to take it off. Nothing uploads until the form is saved.
+function photoField(current) {
+  let file = null
+  let removed = false
+  const input = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp,image/gif', class: 'visually-hidden', onChange: pick })
+  const preview = h('div', { class: 'photo-preview' })
+  const pickLabel = h('span', null)
+  const removeButton = h('button', { type: 'button', class: 'link danger', onClick: clear }, 'Remove photo')
+  const node = h('div', { class: 'field' },
+    h('span', { class: 'field-label' }, 'Photo'),
+    h('div', { class: 'photo-field' },
+      preview,
+      h('div', { class: 'photo-actions' },
+        h('label', { class: 'btn small light' }, input, pickLabel),
+        removeButton)),
+    h('span', { class: 'field-hint' }, 'Optional. Friends see it, signed in or not.'))
+
+  function show(src) {
+    const old = preview.querySelector('img')?.src
+    if (old?.startsWith('blob:')) URL.revokeObjectURL(old)
+    preview.replaceChildren(src ? h('img', { src, alt: '' }) : h('span', { class: 'photo-empty', 'aria-hidden': 'true' }, icon('tag')))
+    pickLabel.textContent = src ? 'Change photo' : 'Add a photo'
+    removeButton.hidden = !src
+  }
+
+  function pick() {
+    const chosen = input.files?.[0]
+    if (!chosen) return
+    file = chosen
+    removed = false
+    show(URL.createObjectURL(chosen))
+  }
+
+  function clear() {
+    file = null
+    removed = Boolean(current)
+    input.value = ''
+    show(null)
+  }
+
+  show(current ? photos.url(current) : null)
+  return { node, file: () => file, removed: () => removed }
 }
 
 function editableTag(item, index, user) {
@@ -429,8 +490,10 @@ function editableTag(item, index, user) {
     event.target.disabled = true
     try {
       await items.remove(item.id)
-      // Any pledge on it goes too, so none lingers against a gone item.
+      // Any pledge on it goes too, so none lingers against a gone item, and
+      // its photo, which nothing else shows.
       await pledges.clear(user.id, item.id)
+      if (item.photo) await photos.remove(item.photo).catch(() => {})
       flash(`Removed “${item.title}”.`)
       await render()
     } catch (err) {

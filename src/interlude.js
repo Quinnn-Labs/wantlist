@@ -31,6 +31,44 @@ export const items = {
   remove: (id) => interlude.table('items').delete(id),
 }
 
+// Photos of items: public files, so a friend's browser can show them without
+// signing in. Each is uploaded by the list's owner and only they can delete it.
+export const photos = {
+  async upload(file) {
+    const { id } = await interlude.storage.upload(await shrink(file), { public: true })
+    return id
+  },
+  url: (id) => interlude.storage.publicUrl(id),
+  remove: (id) => interlude.storage.delete(id),
+}
+
+// Phone photos run to several megabytes. A wishlist needs about 1600 pixels,
+// so anything larger is redrawn at that size as WebP, which keeps every photo
+// well under the project's 5 MB limit. A GIF stays as it is, since redrawing
+// would drop its animation, and anything the browser cannot decode is sent
+// unchanged for the API to judge.
+const MAX_SIDE = 1600
+
+async function shrink(file) {
+  if (file.type === 'image/gif') return file
+  let bitmap
+  try {
+    bitmap = await createImageBitmap(file)
+  } catch {
+    return file
+  }
+  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height))
+  if (scale === 1 && file.size < 1024 * 1024) return file
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * scale)
+  canvas.height = Math.round(bitmap.height * scale)
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.85))
+  if (!blob || blob.type !== 'image/webp') return file
+  return new File([blob], file.name.replace(/\.[^.]*$/, '') + '.webp', { type: 'image/webp' })
+}
+
 // Pledges on one list, oldest first. Only those naming the list's real owner
 // are read, so a pledge made against the wrong list_owner never counts.
 function pledgesOn(listOwner, extra = []) {

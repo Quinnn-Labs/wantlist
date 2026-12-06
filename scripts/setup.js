@@ -1,4 +1,4 @@
-// Creates the tables and sets their access rules. Run once per project, and
+// Creates the tables, sets their access rules, and lets users upload photos. Run once per project, and
 // again after changing scripts/schema.js:
 //
 //   npm run setup
@@ -9,7 +9,7 @@
 
 import { createInterface } from 'node:readline'
 import { createClient } from 'interlude-sdk'
-import { tables } from './schema.js'
+import { storage, tables } from './schema.js'
 
 const projectId = process.env.VITE_INTERLUDE_PROJECT_ID
 const baseUrl = process.env.VITE_INTERLUDE_BASE_URL || undefined
@@ -29,6 +29,8 @@ for (const [name, { columns, access }] of Object.entries(tables)) {
   await owner.table(name).setAccess(access)
   console.log(added.length ? `${name}: added ${added.join(', ')}; access set` : `${name}: up to date; access set`)
 }
+await owner.storage.setAccess(storage)
+console.log('storage: photo uploads on')
 await owner.account.signOut()
 
 function ask(prompt, { hidden = false } = {}) {
